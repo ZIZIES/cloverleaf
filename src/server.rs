@@ -27,7 +27,7 @@ impl Server {
         let pw = random_hex(24);
 
         let mut cmd = Command::new("opencode");
-        cmd            .args(["serve", "--hostname", "127.0.0.1", "--port", &port.to_string()])
+        cmd.args(["serve", "--hostname", "127.0.0.1", "--port", &port.to_string()])
             .env("OPENCODE_SERVER_PASSWORD", &pw)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

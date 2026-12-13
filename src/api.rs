@@ -126,7 +126,7 @@ impl Api {
         let loc = location(dir);
         let v = self.get(&format!("/api/model?{loc}"))?;
         let mut list: Vec<ModelInfo> = arr(&v["data"]).iter().filter_map(ModelInfo::parse).collect();
-        list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        list.sort_by_key(|a| a.name.to_lowercase());
         let def = self.get(&format!("/api/model/default?{loc}")).ok().and_then(|d| ModelRef::parse(&d["data"]));
         Ok((list, def))
     }
