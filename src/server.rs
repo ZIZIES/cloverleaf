@@ -26,7 +26,8 @@ impl Server {
             .port();
         let pw = random_hex(24);
 
-        let mut cmd = Command::new("opencode");
+        let bin = opencode_bin();
+        let mut cmd = Command::new(&bin);
         cmd.args(["serve", "--hostname", "127.0.0.1", "--port", &port.to_string()])
             .env("OPENCODE_SERVER_PASSWORD", &pw)
             .stdin(Stdio::null())
@@ -40,10 +41,25 @@ impl Server {
         }
         let child = cmd
             .spawn()
-            .map_err(|e| format!("couldn't run `opencode serve` ({e}). is opencode on your PATH?"))?;
+            .map_err(|e| format!("couldn't run `{bin} serve` ({e}). is opencode 2 on your PATH?\n{INSTALL}"))?;
 
         Ok(Server { child: Some(child), base: format!("http://127.0.0.1:{port}"), auth: basic("opencode", &pw) })
     }
+}
+
+pub const INSTALL: &str = "install it with `curl -fsSL https://opencode.ai/v2/install | bash` or `npm i -g @opencode/cli`. \
+the `opencode-ai` npm package is still 1.x and never updates to 2.";
+
+// CLOVERLEAF_OPENCODE wins. then `opencode2`, the name 2.x also installs under so it can sit next to a 1.x
+// `opencode`. then plain `opencode`.
+fn opencode_bin() -> String {
+    if let Ok(b) = std::env::var("CLOVERLEAF_OPENCODE")
+        && !b.is_empty()
+    {
+        return b;
+    }
+    let on_path = |name: &str| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()));
+    if on_path("opencode2") { "opencode2".to_owned() } else { "opencode".to_owned() }
 }
 
 impl Drop for Server {

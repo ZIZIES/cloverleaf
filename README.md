@@ -41,14 +41,32 @@ an embedded terminal.
 
 ## build + run
 
-you need a rust toolchain and `opencode` on your `PATH`.
+you need:
+
+- rust 1.95 or newer. get it from [rustup](https://rustup.rs), distro packages are usually too old
+- **opencode 2** on your `PATH`: `curl -fsSL https://opencode.ai/v2/install | bash` or `npm i -g @opencode/cli`.
+  the old `opencode-ai` npm package is 1.x, doesn't have the api cloverleaf talks to, and never updates to 2.
+  if you keep both, cloverleaf uses `opencode2` when it's on your `PATH`
+- linux. that's what it's built and tested on. macos might build, windows hasn't been tried
+
+install it straight from git. it lands in `~/.cargo/bin`, which rustup puts on your `PATH`:
+
+```sh
+cargo install --locked --git https://github.com/ZIZIES/cloverleaf
+cloverleaf            # uses the current directory as the project
+cloverleaf ~/code/x   # or point it at one
+```
+
+run the same command with `--force` to update. `--locked` builds with the exact dependency versions in
+`Cargo.lock`, which is what it's tested with.
+
+or build it yourself:
 
 ```sh
 git clone https://github.com/ZIZIES/cloverleaf
 cd cloverleaf
 cargo build --release
-./target/release/cloverleaf            # uses the current directory as the project
-./target/release/cloverleaf ~/code/x   # or point it at one
+./target/release/cloverleaf
 ```
 
 ## keys
@@ -109,6 +127,7 @@ custom providers are asked for their model list when you add or refresh one.
 | --- | --- |
 | `CLOVERLEAF_SERVER` | attach to an already running `opencode serve` at this url instead of spawning one |
 | `CLOVERLEAF_PASSWORD` | password for that server |
+| `CLOVERLEAF_OPENCODE` | the opencode binary to run, if it isn't `opencode2` or `opencode` on your `PATH` |
 
 there are also a few `CLOVERLEAF_SHOT` / `CLOVERLEAF_OPEN` / `CLOVERLEAF_PROMPT` hooks used for
 scripted testing, see `debug_hooks` in `src/app.rs`.
@@ -135,8 +154,8 @@ and start a real `llama-server` if `CLOVERLEAF_TEST_GGUF` points at a small mode
 | `src/custom.rs` | custom openai-compatible providers and the file they live in |
 | `src/theme.rs`, `src/logo.rs` | palette + fonts, the clover |
 
-opencode's http api is marked experimental upstream. this was written against opencode 2.2.5 and
-may need touching up when that api moves.
+opencode's http api is marked experimental upstream. this was written against opencode 2.2.5, every
+route and event it uses is still in 2.5.1's api spec, and it may need touching up when that api moves.
 
 ## credits
 

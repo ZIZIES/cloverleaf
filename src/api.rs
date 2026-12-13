@@ -91,7 +91,11 @@ impl Api {
         let mut last = String::new();
         for _ in 0..150 {
             match self.get("/api/info") {
-                Ok(_) => return Ok(()),
+                // opencode 1.x has no /api routes. it answers them with its web ui's index.html and a 200,
+                // so "it answered" isn't enough: only 2.x sends back json with a version in it.
+                Ok(v) if v["version"].is_string() => return Ok(()),
+                Ok(_) => return Err(format!("this opencode is too old (1.x). cloverleaf needs opencode 2.\n{}", crate::server::INSTALL)),
+                Err(e) if e.contains(": 404") => return Err(format!("this opencode has no /api/info, so it's probably 1.x. cloverleaf needs opencode 2.\n{}", crate::server::INSTALL)),
                 Err(e) => last = e,
             }
             std::thread::sleep(Duration::from_millis(100));
