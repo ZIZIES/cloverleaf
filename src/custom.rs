@@ -91,9 +91,36 @@ fn slug(name: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
+// one model as the server describes it. everything but the id is optional: the openai api has no
+// field for context size, so each server invented its own (or none).
+#[derive(Debug, PartialEq)]
+pub struct Found {
+    pub id: String,
+    pub context: Option<u64>, // tokens
+    pub vision: Option<bool>,
+}
+
+impl Found {
+    fn bare(id: &str) -> Found {
+        Found { id: id.to_owned(), context: None, vision: None }
+    }
+}
+
+// `n_ctx` (llama.cpp: what it was started with) beats the training-time limit, which is only there
+// for servers that don't say what they're actually running with.
+fn parse_model(m: &Value) -> Option<Found> {
+    let id = m.as_str().or(m["id"].as_str()).or(m["name"].as_str())?.to_owned();
+    let context = [&m["meta"]["n_ctx"], &m["max_model_len"], &m["context_length"], &m["context_window"], &m["max_context_length"], &m["meta"]["n_ctx_train"]]
+        .into_iter()
+        .find_map(|v| v.as_u64().filter(|n| *n > 0));
+    let inputs = m["architecture"]["input_modalities"].as_array();
+    let vision = inputs.map(|a| a.iter().any(|x| x == "image"));
+    Some(Found { id, context, vision })
+}
+
 // the standard "what models do you have" call: GET <base>/models -> { data: [{ id }, ...] }.
 // a few servers answer with a bare array, or call the field `models`, or `name` instead of `id`.
-fn fetch_models(url: &str, key: &str) -> Result<Vec<String>, String> {
+pub fn fetch_models(url: &str, key: &str) -> Result<Vec<Found>, String> {
     let full = format!("{url}/models");
     let mut req = agent(SHORT).get(&full);
     if !key.is_empty() {
@@ -101,15 +128,37 @@ fn fetch_models(url: &str, key: &str) -> Result<Vec<String>, String> {
     }
     let v: Value = serde_json::from_str(&finish(&full, req.call())?).map_err(|_| format!("{full} didn't answer with json. is that the right base url? it usually ends in /v1"))?;
     let items = [&v["data"], &v["models"], &v].into_iter().find_map(|x| x.as_array()).cloned().unwrap_or_default();
-    let ids: Vec<String> = items.iter().filter_map(|m| m.as_str().or(m["id"].as_str()).or(m["name"].as_str()).map(str::to_owned)).collect();
-    if ids.is_empty() {
+    let found: Vec<Found> = items.iter().filter_map(parse_model).collect();
+    if found.is_empty() {
         return Err(format!("{full} listed no models. type them in the models field instead"));
     }
-    Ok(ids)
+    Ok(found)
 }
 
-fn models_json(ids: &[String]) -> Value {
-    Value::Object(ids.iter().map(|id| (id.clone(), json!({ "name": id }))).collect())
+// llama.cpp names a model after its file path. show "Qwen4-35B-A3B", not "/home/x/models/….gguf".
+pub fn pretty(id: &str) -> String {
+    match id.strip_suffix(".gguf") {
+        Some(stem) => stem.rsplit('/').next().unwrap_or(stem).to_owned(),
+        None => id.to_owned(),
+    }
+}
+
+// opencode assumes 200k of context and image input for a model it knows nothing about. both are
+// usually wrong for a local server, and a too-big context means it never compacts in time.
+pub fn model_json(m: &Found) -> Value {
+    let mut out = json!({ "name": pretty(&m.id) });
+    if let Some(ctx) = m.context {
+        out["limit"] = json!({ "context": ctx, "output": (ctx / 4).clamp(1, 32_000) });
+    }
+    if let Some(vision) = m.vision {
+        let input: &[&str] = if vision { &["text", "image"] } else { &["text"] };
+        out["capabilities"] = json!({ "tools": true, "input": input, "output": ["text"] });
+    }
+    out
+}
+
+fn models_json(found: &[Found]) -> Value {
+    Value::Object(found.iter().map(|m| (m.id.clone(), model_json(m))).collect())
 }
 
 // `models` is the optional hand-typed list ("a, b, c"); empty = ask the server.
@@ -129,12 +178,12 @@ pub fn add(name: &str, url: &str, key: &str, models: &str, taken: &[String]) -> 
         return Err(format!("there's already a provider called `{id}`. pick another name"));
     }
     let typed: Vec<String> = models.split(',').map(|m| m.trim().to_owned()).filter(|m| !m.is_empty()).collect();
-    let ids = if typed.is_empty() { fetch_models(url, key)? } else { typed };
+    let found = if typed.is_empty() { fetch_models(url, key)? } else { typed.iter().map(|id| Found::bare(id)).collect() };
     doc["providers"][&id] = json!({
         "name": name,
         "package": PACKAGE,
         "settings": { "baseURL": url, "apiKey": key },
-        "models": models_json(&ids),
+        "models": models_json(&found),
     });
     write(&doc)
 }
@@ -162,6 +211,19 @@ pub fn refresh(id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_metadata() {
+        let llama = parse_model(&json!({ "id": "/m/a-b.gguf", "meta": { "n_ctx": 131072, "n_ctx_train": 1048576 }, "architecture": { "input_modalities": ["text"] } })).unwrap();
+        assert_eq!(llama, Found { id: "/m/a-b.gguf".into(), context: Some(131072), vision: Some(false) });
+        let j = model_json(&llama);
+        assert_eq!(j["name"], "a-b");
+        assert_eq!(j["limit"], json!({ "context": 131072, "output": 32000 }));
+        assert_eq!(j["capabilities"]["input"], json!(["text"]));
+        assert_eq!(parse_model(&json!({ "id": "x", "max_model_len": 8192 })).unwrap().context, Some(8192));
+        // nothing known: say nothing, and let opencode use its defaults.
+        assert_eq!(model_json(&Found::bare("gpt-x")), json!({ "name": "gpt-x" }));
+    }
 
     #[test]
     fn slugs() {
