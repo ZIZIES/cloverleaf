@@ -14,6 +14,7 @@
 mod api;
 mod app;
 mod custom;
+mod llama;
 mod logo;
 mod model;
 mod ollama;

@@ -13,7 +13,7 @@
 use crate::ollama::{SHORT, agent, finish};
 use serde_json::{Value, json};
 
-const PACKAGE: &str = "@opencode/ai/providers/openai-compatible";
+pub const PACKAGE: &str = "@opencode/ai/providers/openai-compatible";
 
 pub struct Custom {
     pub id: String,
@@ -33,29 +33,44 @@ fn read() -> Value {
 
 fn write(doc: &Value) -> Result<(), String> {
     let p = path();
-    let err = |e: std::io::Error| format!("{}: {e}", p.display());
     // no providers left: no file, so the server isn't handed an empty document for nothing.
     if doc["providers"].as_object().is_none_or(|o| o.is_empty()) {
         return match std::fs::remove_file(&p) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(err(e)),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", p.display())),
             _ => Ok(()),
         };
     }
+    write_private(&p, &serde_json::to_string_pretty(doc).unwrap_or_default())
+}
+
+// write a file that may hold a key: 0600 from the moment it exists, and again in case it already
+// existed with looser bits.
+pub fn write_private(p: &std::path::Path, text: &str) -> Result<(), String> {
+    let err = |e: std::io::Error| format!("{}: {e}", p.display());
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir).map_err(err)?;
     }
-    let text = serde_json::to_string_pretty(doc).unwrap_or_default();
     #[cfg(unix)]
     {
         use std::io::Write;
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        // 0600 from the moment it exists, and again in case it already existed with looser bits.
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&p).map_err(err)?;
+        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(p).map_err(err)?;
         f.set_permissions(std::fs::Permissions::from_mode(0o600)).map_err(err)?;
         f.write_all(text.as_bytes()).map_err(err)
     }
     #[cfg(not(unix))]
-    std::fs::write(&p, text).map_err(err)
+    std::fs::write(p, text).map_err(err)
+}
+
+// add or replace one provider cloverleaf manages itself (llama.cpp). true = the file changed, so
+// opencode needs a restart to see it.
+pub fn set(id: &str, entry: Value) -> Result<bool, String> {
+    let mut doc = read();
+    if doc["providers"][id] == entry {
+        return Ok(false);
+    }
+    doc["providers"][id] = entry;
+    write(&doc).map(|_| true)
 }
 
 // what the settings window shows. deliberately leaves the keys on disk.

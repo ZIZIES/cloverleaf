@@ -307,7 +307,7 @@ fn fetch_saved(api: &Api) -> Result<Vec<SavedPerm>, String> {
 }
 
 // "npx -y foo --flag 'two words'" -> argv. just enough quoting to be useful.
-fn split_command(s: &str) -> Vec<String> {
+pub(crate) fn split_command(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quote: Option<char> = None;

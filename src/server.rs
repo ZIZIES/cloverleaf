@@ -49,18 +49,26 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         if let Some(mut c) = self.child.take() {
-            // SIGTERM first so opencode can shut its mcp servers down, SIGKILL if it ignores us.
-            let _ = Command::new("kill").args(["-TERM", &c.id().to_string()]).status();
-            for _ in 0..20 {
-                if let Ok(Some(_)) = c.try_wait() {
-                    return;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            let _ = c.kill();
-            let _ = c.wait();
+            stop(&mut c);
         }
     }
+}
+
+// SIGTERM first so the child can clean up (opencode shuts its mcp servers down, llama-server frees
+// the gpu), SIGKILL if it ignores us.
+pub fn stop(c: &mut Child) {
+    if let Ok(Some(_)) = c.try_wait() {
+        return; // already gone, and its pid may belong to someone else by now
+    }
+    let _ = Command::new("kill").args(["-TERM", &c.id().to_string()]).status();
+    for _ in 0..40 {
+        if let Ok(Some(_)) = c.try_wait() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let _ = c.kill();
+    let _ = c.wait();
 }
 
 fn random_hex(n: usize) -> String {
