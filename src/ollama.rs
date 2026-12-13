@@ -33,13 +33,13 @@ pub struct Hw {
 }
 
 impl Hw {
-    fn vram(&self) -> u64 {
+    pub(crate) fn vram(&self) -> u64 {
         self.gpus.iter().map(|g| g.1).sum()
     }
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Fit {
+pub(crate) enum Fit {
     Vram,  // whole thing on the gpu(s)
     Split, // spills into system ram: works, slow
     No,
@@ -47,11 +47,11 @@ enum Fit {
 
 // memory a model wants while running: the weights, ~10% runtime overhead, and 1 GiB for a modest
 // context window. a rule of thumb, not a measurement: a big context window costs a lot more.
-fn need(size: u64) -> u64 {
+pub(crate) fn need(size: u64) -> u64 {
     size + size / 10 + GIB
 }
 
-fn fit(size: u64, hw: &Hw) -> Fit {
+pub(crate) fn fit(size: u64, hw: &Hw) -> Fit {
     let n = need(size);
     let vram = hw.vram();
     if vram > 0 && n <= vram {
@@ -63,7 +63,7 @@ fn fit(size: u64, hw: &Hw) -> Fit {
     }
 }
 
-fn fit_text(f: Fit, hw: &Hw) -> &'static str {
+pub(crate) fn fit_text(f: Fit, hw: &Hw) -> &'static str {
     match f {
         Fit::Vram => "fits vram",
         Fit::Split if hw.gpus.is_empty() => "cpu + ram",
@@ -72,7 +72,7 @@ fn fit_text(f: Fit, hw: &Hw) -> &'static str {
     }
 }
 
-fn fit_color(f: Fit, p: &Pal) -> Color32 {
+pub(crate) fn fit_color(f: Fit, p: &Pal) -> Color32 {
     match f {
         Fit::Vram => p.good,
         Fit::Split => Color32::from_rgb(0xd9, 0xb4, 0x5a), // amber. not the accent: coral next to the red reads as the same thing
@@ -80,7 +80,7 @@ fn fit_color(f: Fit, p: &Pal) -> Color32 {
     }
 }
 
-fn detect_hw() -> Hw {
+pub(crate) fn detect_hw() -> Hw {
     let mut hw = Hw::default();
     // nvidia: ask the driver's own tool. one "name, MiB" line per card.
     if let Ok(out) = std::process::Command::new("nvidia-smi").args(["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]).output() {
@@ -726,7 +726,7 @@ impl App {
 
 // ---------------------------------------------------------------- widgets
 
-fn kv(ui: &mut Ui, p: &Pal, left: &str, right: &str) {
+pub(crate) fn kv(ui: &mut Ui, p: &Pal, left: &str, right: &str) {
     Sides::new().height(24.0).shrink_left().truncate().show(
         ui,
         |ui| ui.label(RichText::new(left).size(14.0).color(p.text)),
@@ -738,7 +738,7 @@ fn kv(ui: &mut Ui, p: &Pal, left: &str, right: &str) {
 // `taken` = installed or downloading: the text goes grey and only the outline keeps the fit color.
 // `off` = filtered out: the whole thing goes dim.
 #[allow(clippy::too_many_arguments)]
-fn size_chip(ui: &mut Ui, p: &Pal, tag: &str, size: Option<(u64, bool)>, f: Option<Fit>, hw: &Hw, taken: bool, off: bool) -> egui::Response {
+pub(crate) fn size_chip(ui: &mut Ui, p: &Pal, tag: &str, size: Option<(u64, bool)>, f: Option<Fit>, hw: &Hw, taken: bool, off: bool) -> egui::Response {
     let text = match size {
         Some((b, exact)) => format!("{tag}  {}{}", if exact { "" } else { "~" }, gb(b)),
         None => tag.to_owned(),
@@ -762,12 +762,12 @@ fn size_chip(ui: &mut Ui, p: &Pal, tag: &str, size: Option<(u64, bool)>, f: Opti
 }
 
 // download sizes the way ollama prints them (decimal).
-fn gb(bytes: u64) -> String {
+pub(crate) fn gb(bytes: u64) -> String {
     if bytes >= 1_000_000_000 { format!("{:.1} GB", bytes as f64 / 1e9) } else { format!("{:.0} MB", bytes as f64 / 1e6) }
 }
 
 // memory the way the hardware counts it (binary), so a 16 GB card reads 16.
-fn gib(bytes: u64) -> String {
+pub(crate) fn gib(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / GIB as f64)
 }
 

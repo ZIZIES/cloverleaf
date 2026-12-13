@@ -15,16 +15,18 @@ pub enum Tab {
     General,
     Providers,
     Ollama,
+    Llama,
     Mcp,
     Plugins,
     Skills,
     Permissions,
 }
 
-const TABS: [(Tab, &str); 7] = [
+const TABS: [(Tab, &str); 8] = [
     (Tab::General, "General"),
     (Tab::Providers, "Providers & keys"),
-    (Tab::Ollama, "Local models"),
+    (Tab::Ollama, "Ollama"),
+    (Tab::Llama, "llama.cpp"),
     (Tab::Mcp, "MCP servers"),
     (Tab::Plugins, "Plugins"),
     (Tab::Skills, "Skills"),
@@ -105,6 +107,8 @@ pub enum SMsg {
     OAuth(OAuth),
     OAuthStatus(String, String), // (status, message)
     Ollama(crate::ollama::OMsg),  // the local models tab keeps its own messages, see ollama.rs
+    Llama(crate::llama_tab::LMsg),
+    Hf(crate::hf::HMsg),
     Custom(Result<(), String>),   // the custom providers file was changed (or couldn't be)
 }
 
@@ -152,6 +156,8 @@ pub struct SettingsState {
     mcp_target: String,
     show_builtin: bool,
     pub ol: crate::ollama::OllamaState,
+    pub ll: crate::llama_tab::LlamaState,
+    pub hf: crate::hf::HfState,
 
     // custom openai-compatible providers (custom.rs) and the form that adds one
     customs: Vec<crate::custom::Custom>,
@@ -187,6 +193,8 @@ impl Default for SettingsState {
             mcp_target: String::new(),
             show_builtin: false,
             ol: Default::default(),
+            ll: Default::default(),
+            hf: Default::default(),
             customs: Vec::new(),
             c_open: false,
             c_name: String::new(),
@@ -203,6 +211,11 @@ impl SettingsState {
     // for the CLOVERLEAF_SETTINGS=custom debug hook.
     pub fn open_custom_form(&mut self) {
         self.c_open = true;
+    }
+
+    // something else wrote providers.json.
+    pub fn reload_customs(&mut self) {
+        self.customs = crate::custom::list();
     }
 }
 
@@ -307,7 +320,7 @@ fn fetch_saved(api: &Api) -> Result<Vec<SavedPerm>, String> {
 }
 
 // "npx -y foo --flag 'two words'" -> argv. just enough quoting to be useful.
-fn split_command(s: &str) -> Vec<String> {
+pub(crate) fn split_command(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quote: Option<char> = None;
@@ -347,6 +360,7 @@ impl App {
                 self.spawn(move |api| wrap(fetch_integrations(api, &dir).map(|i| SMsg::Integrations(i, fetch_locals(api, &dir)))))
             }
             Tab::Ollama => self.ollama_load(),
+            Tab::Llama => self.llama_load(),
             Tab::Mcp => self.spawn(move |api| wrap(fetch_mcp(api, &dir).map(SMsg::Mcp))),
             Tab::Plugins => self.spawn(move |api| wrap(fetch_plugins(api, &dir).map(SMsg::Plugins))),
             Tab::Skills => self.spawn(move |api| wrap(fetch_skills(api, &dir).map(SMsg::Skills))),
@@ -369,6 +383,8 @@ impl App {
                 self.meta_dirty = true; // a new key means new models
             }
             SMsg::Ollama(m) => self.on_ollama(m),
+            SMsg::Llama(m) => self.on_llama(m),
+            SMsg::Hf(m) => self.on_hf(m),
             SMsg::Custom(Ok(())) => {
                 let s = &mut self.st;
                 s.c_busy = false;
@@ -601,6 +617,7 @@ impl App {
                                 Tab::General => self.tab_general(ui, &mut ops),
                                 Tab::Providers => self.tab_providers(ui, &mut ops),
                                 Tab::Ollama => self.tab_ollama(ui),
+                                Tab::Llama => self.tab_llama(ui),
                                 Tab::Mcp => self.tab_mcp(ui, &mut ops),
                                 Tab::Plugins => self.tab_plugins(ui, &mut ops),
                                 Tab::Skills => self.tab_skills(ui),

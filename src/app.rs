@@ -438,6 +438,8 @@ impl App {
             }
         }
 
+        self.llama_tick();
+
         // model/agent/command "updated" events come in bursts at startup; coalesce them.
         if self.ready && self.meta_dir != self.dir() {
             self.meta_dirty = true; // switched project: its config may define other models/agents/commands
@@ -465,6 +467,7 @@ impl App {
             self.st.tab = match tab.as_str() {
                 "providers" => Tab::Providers,
                 "ollama" => Tab::Ollama,
+                "llama" => Tab::Llama,
                 "custom" => {
                     self.st.open_custom_form();
                     Tab::Providers
@@ -475,6 +478,9 @@ impl App {
                 "permissions" => Tab::Permissions,
                 _ => Tab::General,
             };
+        }
+        if let Ok(model) = std::env::var("CLOVERLEAF_LLAMA_START") {
+            self.llama_debug_start(model);
         }
         if std::env::var("CLOVERLEAF_RESTART").is_ok() {
             self.restart_server(); // exercise the restart path: the app should come back up by itself
@@ -784,6 +790,7 @@ impl App {
                 "agents" | "agent" => return self.run(Action::Palette(PaletteMode::Agents)),
                 "sessions" | "resume" => return self.run(Action::Palette(PaletteMode::Sessions)),
                 "compact" => return self.run(Action::Compact),
+                "rename" => return self.rename(arg.trim()),
                 _ if self.commands.iter().any(|c| c.name == name) => Outgoing::Command { name: name.to_owned(), text: arg.trim().to_owned() },
                 _ => Outgoing::Prompt(text), // not a command we know, let the model have it
             }
@@ -803,6 +810,18 @@ impl App {
                 });
             }
         }
+    }
+
+    // `/rename new title`. the server's session.renamed event refreshes the list, but show it now.
+    fn rename(&mut self, title: &str) {
+        let Some(sid) = self.active.clone() else { return self.error("no session to rename yet".to_owned()) };
+        if title.is_empty() {
+            return self.error("usage: /rename new title".to_owned());
+        }
+        if let Some(s) = self.sessions.iter_mut().find(|s| s.id == sid) {
+            s.title = title.to_owned();
+        }
+        self.fire("PATCH", format!("/api/session/{sid}"), Some(json!({ "title": title })));
     }
 
     fn dispatch(&mut self, sid: String, out: Outgoing) {

@@ -96,10 +96,10 @@ impl App {
         });
         ui.add_space(8.0);
 
-        if nav_row(ui, &p, "New session", "ctrl n", false, |pt, r, c| plus_icon(pt, r, c)).clicked() {
+        if nav_row(ui, &p, "New session", "ctrl n", false, plus_icon).clicked() {
             acts.push(Action::NewSession);
         }
-        if nav_row(ui, &p, "Search & commands", "ctrl k", false, |pt, r, c| search_icon(pt, r, c)).clicked() {
+        if nav_row(ui, &p, "Search & commands", "ctrl k", false, search_icon).clicked() {
             acts.push(Action::Palette(PaletteMode::All));
         }
         ui.add_space(6.0);
@@ -173,6 +173,11 @@ impl App {
                         acts.push(Action::Open(s.id.clone()));
                     }
                     resp.context_menu(|ui| {
+                        if ui.button("Rename session").clicked() {
+                            acts.push(Action::Open(s.id.clone()));
+                            acts.push(Action::FillPrompt("/rename ".to_owned()));
+                            ui.close();
+                        }
                         if ui.button("Delete session").clicked() {
                             acts.push(Action::Delete(s.id.clone()));
                             ui.close();
@@ -185,7 +190,7 @@ impl App {
         // footer: settings. the hint doubles as the connection light.
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             let hint = if self.sse { "ctrl ," } else { "reconnecting…" };
-            if nav_row(ui, &p, "Settings", hint, self.settings_open, |pt, r, c| gear_icon(pt, r, c)).clicked() {
+            if nav_row(ui, &p, "Settings", hint, self.settings_open, gear_icon).clicked() {
                 acts.push(Action::Settings);
             }
         });
@@ -202,7 +207,7 @@ impl App {
 
         Panel::top("topbar").exact_size(44.0).show_separator_line(false).frame(Frame::new().inner_margin(Margin::symmetric(10, 0))).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                if icon_button(ui, &p, 30.0, |pt, r, c| sidebar_icon(pt, r, c)).on_hover_text("toggle sidebar (ctrl+b)").clicked() {
+                if icon_button(ui, &p, 30.0, sidebar_icon).on_hover_text("toggle sidebar (ctrl+b)").clicked() {
                     self.run(Action::ToggleSidebar);
                 }
                 if let Some(s) = self.session() {
@@ -703,7 +708,10 @@ impl App {
                     if used > 0 {
                         ui.add_space(6.0);
                         let limit = info.map(|i| i.context).unwrap_or(0);
-                        let text = if limit > 0 { format!("{} · {}%", kilo(used), (used * 100 / limit).min(100)) } else { kilo(used) };
+                        let text = match (used * 100).checked_div(limit) {
+            Some(pct) => format!("{} · {}%", kilo(used), pct.min(100)),
+            None => kilo(used),
+        };
                         ui.label(RichText::new(text).size(12.0).color(p.faint)).on_hover_text("context window used");
                     }
                     if let Some((rate, live)) = self.tok_rate() {
@@ -751,6 +759,7 @@ impl App {
                 if let Some(sid) = &self.active {
                     add("Compact session", "", Action::Compact);
                     add("Stop", "esc", Action::Interrupt);
+                    add("Rename this session", "", Action::FillPrompt("/rename ".to_owned()));
                     add("Delete this session", "", Action::Delete(sid.clone()));
                 }
                 for (i, a) in theme::ACCENTS.iter().enumerate() {
