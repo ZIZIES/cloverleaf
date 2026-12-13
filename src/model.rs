@@ -57,7 +57,7 @@ impl Session {
             cost: num(&v["cost"]),
             agent: opt(v, "agent"),
             model: ModelRef::parse(&v["model"]),
-            running: num(&t["busy"]) > num(&t["idle"]),
+            running: false, // filled in by Api::sessions
         })
     }
     pub fn label(&self) -> &str {

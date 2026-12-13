@@ -101,7 +101,14 @@ impl Api {
 
     pub fn sessions(&self) -> Result<Vec<Session>, String> {
         let v = self.get("/api/session?limit=300&parentID=null")?;
-        Ok(arr(&v["data"]).iter().filter_map(Session::parse).collect())
+        let mut list: Vec<Session> = arr(&v["data"]).iter().filter_map(Session::parse).collect();
+        // what's running comes from the server's own list. the sessions' saved busy/idle times stay
+        // "busy" forever if a server was killed mid-turn.
+        let active = self.get("/api/session/active")?;
+        for s in &mut list {
+            s.running = active["data"].get(&s.id).is_some();
+        }
+        Ok(list)
     }
 
     // whole transcript, oldest first. the cursor already encodes the order, so only page 1 passes it.

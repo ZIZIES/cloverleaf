@@ -9,12 +9,14 @@
 //   settings.rs  the settings window (keys, mcp, plugins, ...)
 //   custom.rs  custom openai-compatible providers, kept in a config file of our own
 //   ollama.rs  its "local models" tab: download + manage ollama models, what fits in vram
+//   llama.rs   llama.cpp: gguf files, running llama-server,  llama_tab.rs  its settings tab
 //   theme.rs   palette + fonts,  logo.rs  the clover
 
 mod api;
 mod app;
 mod custom;
 mod llama;
+mod llama_tab;
 mod logo;
 mod model;
 mod ollama;

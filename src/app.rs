@@ -438,6 +438,8 @@ impl App {
             }
         }
 
+        self.llama_tick();
+
         // model/agent/command "updated" events come in bursts at startup; coalesce them.
         if self.ready && self.meta_dir != self.dir() {
             self.meta_dirty = true; // switched project: its config may define other models/agents/commands
@@ -465,6 +467,7 @@ impl App {
             self.st.tab = match tab.as_str() {
                 "providers" => Tab::Providers,
                 "ollama" => Tab::Ollama,
+                "llama" => Tab::Llama,
                 "custom" => {
                     self.st.open_custom_form();
                     Tab::Providers
@@ -475,6 +478,9 @@ impl App {
                 "permissions" => Tab::Permissions,
                 _ => Tab::General,
             };
+        }
+        if let Ok(model) = std::env::var("CLOVERLEAF_LLAMA_START") {
+            self.llama_debug_start(model);
         }
         if std::env::var("CLOVERLEAF_RESTART").is_ok() {
             self.restart_server(); // exercise the restart path: the app should come back up by itself
