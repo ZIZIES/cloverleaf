@@ -790,6 +790,7 @@ impl App {
                 "agents" | "agent" => return self.run(Action::Palette(PaletteMode::Agents)),
                 "sessions" | "resume" => return self.run(Action::Palette(PaletteMode::Sessions)),
                 "compact" => return self.run(Action::Compact),
+                "rename" => return self.rename(arg.trim()),
                 _ if self.commands.iter().any(|c| c.name == name) => Outgoing::Command { name: name.to_owned(), text: arg.trim().to_owned() },
                 _ => Outgoing::Prompt(text), // not a command we know, let the model have it
             }
@@ -809,6 +810,18 @@ impl App {
                 });
             }
         }
+    }
+
+    // `/rename new title`. the server's session.renamed event refreshes the list, but show it now.
+    fn rename(&mut self, title: &str) {
+        let Some(sid) = self.active.clone() else { return self.error("no session to rename yet".to_owned()) };
+        if title.is_empty() {
+            return self.error("usage: /rename new title".to_owned());
+        }
+        if let Some(s) = self.sessions.iter_mut().find(|s| s.id == sid) {
+            s.title = title.to_owned();
+        }
+        self.fire("PATCH", format!("/api/session/{sid}"), Some(json!({ "title": title })));
     }
 
     fn dispatch(&mut self, sid: String, out: Outgoing) {

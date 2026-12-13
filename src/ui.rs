@@ -173,6 +173,11 @@ impl App {
                         acts.push(Action::Open(s.id.clone()));
                     }
                     resp.context_menu(|ui| {
+                        if ui.button("Rename session").clicked() {
+                            acts.push(Action::Open(s.id.clone()));
+                            acts.push(Action::FillPrompt("/rename ".to_owned()));
+                            ui.close();
+                        }
                         if ui.button("Delete session").clicked() {
                             acts.push(Action::Delete(s.id.clone()));
                             ui.close();
@@ -754,6 +759,7 @@ impl App {
                 if let Some(sid) = &self.active {
                     add("Compact session", "", Action::Compact);
                     add("Stop", "esc", Action::Interrupt);
+                    add("Rename this session", "", Action::FillPrompt("/rename ".to_owned()));
                     add("Delete this session", "", Action::Delete(sid.clone()));
                 }
                 for (i, a) in theme::ACCENTS.iter().enumerate() {

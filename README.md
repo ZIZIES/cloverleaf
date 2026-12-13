@@ -19,19 +19,24 @@ status: early, but usable day to day. linux/wayland is what it's built and teste
 - markdown, tables, syntax highlighted code blocks
 - permission prompts (allow once / always / reject) and the agent's multiple-choice questions
 - model, agent and reasoning-effort pickers
-- `/commands` (yours plus `/new` `/models` `/agents` `/sessions` `/compact`), and `!cmd` to run shell
+- `/commands` (yours plus `/new` `/models` `/agents` `/sessions` `/compact` `/rename`), and `!cmd` to run shell
 - command palette for everything
 - settings: accent color, window opacity, ui scale, provider keys and browser logins, mcp servers,
   plugins, skills, saved permissions
 - quick connect for claude and openai (api key, or your subscription login) and ollama cloud
 - custom providers: add any server that speaks the openai api with a name, a url and a key
 - tok/s next to the context meter
-- local models: download, remove and unload ollama models, with each one marked as fitting in
-  vram, needing vram + ram, or too big for your machine
+- ollama: download, remove and unload models, with each one marked as fitting in vram, needing
+  vram + ram, or too big for your machine
+- llama.cpp: start, stop and switch `llama-server` from the gguf files in a folder, with flags
+  remembered per model. the running model is added to opencode with its real context size. servers
+  you started yourself are picked up too, and can lend cloverleaf their port, key and flags
+- download ggufs from hugging face, resumable, with each quant marked by whether it fits
+- session rename (`/rename`, or right click in the sidebar)
 - real window transparency, so compositor blur (hyprland etc) shows through the background while
   text stays solid
 
-not there yet: `@file` mentions, image paste, undo/revert, session rename/fork, subagent sessions,
+not there yet: `@file` mentions, image paste, undo/revert, session fork, subagent sessions,
 an embedded terminal.
 
 ## build + run
@@ -63,6 +68,9 @@ cargo build --release
   model/agent, mcp servers you added from the settings window). nothing secret goes in here.
 - `~/.config/cloverleaf/providers.json`: custom providers, only exists once you add one. this one
   does hold their api keys, see below.
+- `~/.config/cloverleaf/llama.json`: llama.cpp tab settings (binary, model folder, port, flags,
+  the server's api key if it has one). mode 0600.
+- `~/.local/state/cloverleaf/llama-server.log`: output of the last llama-server cloverleaf started.
 - everything else (sessions, api keys, providers, plugins) belongs to opencode and stays where
   opencode keeps it.
 
@@ -77,14 +85,23 @@ providers it knows, so that key is kept by cloverleaf, in `~/.config/cloverleaf/
 (mode 0600), next to the provider's url and model list. the file is passed to the opencode server
 at launch and never read back into the ui.
 
+the other local one is your own `llama-server` key, if it has one: it is kept in `llama.json` and
+`providers.json` (both 0600) and shown masked in the llama.cpp tab. "use its settings" reads it
+off the running server's command line.
+
 the server cloverleaf spawns listens on `127.0.0.1` on a random port with a random password made
 fresh each launch, and is killed when the window closes.
 
 ### what it talks to
 
-only the opencode server on your machine, with one exception: the local models tab. that one
-talks to your ollama server directly, and makes plain anonymous requests to `ollama.com` (the
-list of models) and `registry.ollama.ai` (download sizes). nothing is sent until you open the tab.
+the opencode server on your machine, plus what the two local model tabs need:
+
+- ollama tab: your ollama server, and plain anonymous requests to `ollama.com` (the list of
+  models) and `registry.ollama.ai` (download sizes). nothing is sent until you open the tab.
+- llama.cpp tab: your llama-server on `127.0.0.1`, and `huggingface.co` only once you search or
+  download there.
+
+custom providers are asked for their model list when you add or refresh one.
 
 ## env vars
 
@@ -98,9 +115,10 @@ scripted testing, see `debug_hooks` in `src/app.rs`.
 
 ## code map
 
-about 5k lines, plain threads and channels, no async runtime. `cargo test` runs the offline tests,
+about 7k lines, plain threads and channels, no async runtime. `cargo test` runs the offline tests,
 `cargo test -- --ignored` also checks the ollama.com scraper, does a real (tiny) pull + delete, and
-round-trips a custom provider against your local ollama.
+round-trips a custom provider against your local ollama. they also do a tiny hugging face download,
+and start a real `llama-server` if `CLOVERLEAF_TEST_GGUF` points at a small model.
 
 | file | what |
 | --- | --- |
@@ -111,7 +129,9 @@ round-trips a custom provider against your local ollama.
 | `src/app.rs` | state, event handling, actions |
 | `src/ui.rs` | drawing: sidebar, transcript, composer, palette |
 | `src/settings.rs` | the settings window |
-| `src/ollama.rs` | its local models tab: talks to ollama, works out what fits |
+| `src/ollama.rs` | its ollama tab: talks to ollama, works out what fits |
+| `src/llama.rs` | llama.cpp: gguf headers, running llama-server, asking it what it loaded |
+| `src/llama_tab.rs`, `src/hf.rs` | the llama.cpp tab, and downloading from hugging face |
 | `src/custom.rs` | custom openai-compatible providers and the file they live in |
 | `src/theme.rs`, `src/logo.rs` | palette + fonts, the clover |
 

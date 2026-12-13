@@ -515,7 +515,7 @@ mod tests {
     #[test]
     #[ignore]
     fn serve_live() {
-        let model = std::env::var("CLOVERLEAF_TEST_GGUF").expect("set CLOVERLEAF_TEST_GGUF to a small .gguf");
+        let Ok(model) = std::env::var("CLOVERLEAF_TEST_GGUF") else { return eprintln!("skipped: set CLOVERLEAF_TEST_GGUF to a small .gguf") };
         let mut cfg = Config::load();
         cfg.port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         cfg.key = "sk-test".to_owned();
