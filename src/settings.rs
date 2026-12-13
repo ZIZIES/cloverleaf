@@ -108,6 +108,7 @@ pub enum SMsg {
     OAuthStatus(String, String), // (status, message)
     Ollama(crate::ollama::OMsg),  // the local models tab keeps its own messages, see ollama.rs
     Llama(crate::llama_tab::LMsg),
+    Hf(crate::hf::HMsg),
     Custom(Result<(), String>),   // the custom providers file was changed (or couldn't be)
 }
 
@@ -156,6 +157,7 @@ pub struct SettingsState {
     show_builtin: bool,
     pub ol: crate::ollama::OllamaState,
     pub ll: crate::llama_tab::LlamaState,
+    pub hf: crate::hf::HfState,
 
     // custom openai-compatible providers (custom.rs) and the form that adds one
     customs: Vec<crate::custom::Custom>,
@@ -192,6 +194,7 @@ impl Default for SettingsState {
             show_builtin: false,
             ol: Default::default(),
             ll: Default::default(),
+            hf: Default::default(),
             customs: Vec::new(),
             c_open: false,
             c_name: String::new(),
@@ -381,6 +384,7 @@ impl App {
             }
             SMsg::Ollama(m) => self.on_ollama(m),
             SMsg::Llama(m) => self.on_llama(m),
+            SMsg::Hf(m) => self.on_hf(m),
             SMsg::Custom(Ok(())) => {
                 let s = &mut self.st;
                 s.c_busy = false;

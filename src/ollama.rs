@@ -738,7 +738,7 @@ pub(crate) fn kv(ui: &mut Ui, p: &Pal, left: &str, right: &str) {
 // `taken` = installed or downloading: the text goes grey and only the outline keeps the fit color.
 // `off` = filtered out: the whole thing goes dim.
 #[allow(clippy::too_many_arguments)]
-fn size_chip(ui: &mut Ui, p: &Pal, tag: &str, size: Option<(u64, bool)>, f: Option<Fit>, hw: &Hw, taken: bool, off: bool) -> egui::Response {
+pub(crate) fn size_chip(ui: &mut Ui, p: &Pal, tag: &str, size: Option<(u64, bool)>, f: Option<Fit>, hw: &Hw, taken: bool, off: bool) -> egui::Response {
     let text = match size {
         Some((b, exact)) => format!("{tag}  {}{}", if exact { "" } else { "~" }, gb(b)),
         None => tag.to_owned(),

@@ -362,6 +362,11 @@ impl App {
             }
         }
 
+        // ---- downloads. borrows the whole app, so hand it copies and re-borrow after.
+        let have: Vec<String> = l.models.iter().map(|m| m.file.clone()).collect();
+        self.hf_section(ui, &cfg.dir, &hw, &have);
+        let l = &mut self.st.ll;
+
         // ---- settings
         section(ui, &p, "Settings");
         let mut enter = false;

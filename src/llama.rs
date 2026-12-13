@@ -224,7 +224,7 @@ pub fn scan(dir: &str) -> Vec<Gguf> {
             None => (stem, *len),
         };
         let Ok(header) = File::open(path).and_then(|f| parse_header(&mut BufReader::new(f))) else { continue };
-        if name.starts_with("mmproj") || name.starts_with("ggml-vocab") || matches!(header.kind.as_str(), "mmproj" | "adapter") {
+        if name.starts_with("mmproj") || name.starts_with("mtp-") || name.starts_with("ggml-vocab") || matches!(header.kind.as_str(), "mmproj" | "adapter") {
             continue;
         }
         out.push(Gguf { path: path.to_string_lossy().into_owned(), file: name.to_owned(), size, header });
